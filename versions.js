@@ -91,7 +91,7 @@ window.VER = (() => {
     const sub = q('#tripSub'); if (!sub) return;
     sub.querySelector('.ver-tag')?.remove();
     sub.insertAdjacentHTML('afterbegin', tagHtml());
-    const sv = q('#btnSaveVer'); if (sv) sv.classList.toggle('pulse', dirty);
+    q('#menu summary')?.classList.toggle('ver-dirty', dirty);
   }
 
   /* ---------- versions dialog ---------- */

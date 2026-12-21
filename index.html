@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="versions.css">
 <script src="config.js"></script>
 <script src="versions.js"></script>
+<link rel="stylesheet" href="metro.css">
+<script src="metro.js"></script>
 <style>
 :root{
   --bg:#f5f4f0; --panel:#fff; --ink:#1c1f23; --ink2:#454b54; --muted:#7a8089;
@@ -459,8 +461,6 @@ dialog.dlg form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px
     <label class="switch" title="הצגה/הסתרה של פעילויות לא משובצות בכל התצוגות">
       <input type="checkbox" id="naToggle"><span class="trk"></span><span class="lbl">לא משובצים</span>
     </label>
-    <button class="btn" data-act="versions" id="btnVersions" title="כל הגרסאות"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2"/><path d="M3.05 11a9 9 0 1 1 .5 4"/><path d="M3 4v5h5"/></svg><span class="hide-mobile">גרסאות</span></button>
-    <button class="btn" data-act="save-version" id="btnSaveVer" title="שמירה כגרסה חדשה"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg><span class="hide-mobile">שמירת גרסה</span></button>
     <button class="btn hide-mobile" data-act="add-dest" id="btnAddDest"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle></svg>יעד</button>
     <button class="btn primary" data-act="add-act" id="btnAddAct" title="פעילות חדשה"><svg class="ic " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="hide-mobile">פעילות</span></button>
     <details class="menu" id="menu">
@@ -773,7 +773,8 @@ const destsSorted = () => [...trip.destinations].sort((a, b) => a.arrive < b.arr
 const destsOnDay = day => destsSorted().filter(d => day >= d.arrive && day <= depart(d));
 const hasCoords = d => d.lat != null && d.lon != null;
 const colorOf = a => destById(a.destId)?.color || '#868e96';
-const isHidden = id => !!ui.hidden[id];
+const isHidden = id => ui.dest ? id !== ui.dest : !!ui.hidden[id];
+function focusDest(id) { ui.dest = id || null; saveUI(); renderAll(); view.scrollTop = 0; }
 function textOn(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#fff';
   const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
@@ -781,6 +782,13 @@ function textOn(hex) {
 }
 const cvars = c => `--c:${c};--fg:${textOn(c)}`;
 function tripDays() {
+  const f = ui.dest && destById(ui.dest);
+  if (!f) return allTripDays();
+  const pts = [f.arrive, depart(f), ...trip.activities.filter(a => a.destId === f.id && a.date).map(a => a.date)].sort();
+  const out = []; for (let d = pts[0]; d <= pts[pts.length - 1] && out.length < 400; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+function allTripDays() {
   const pts = [];
   trip.destinations.forEach(d => { pts.push(d.arrive, depart(d)); });
   trip.activities.forEach(a => a.date && pts.push(a.date));
@@ -858,7 +866,8 @@ function renderTop() {
 
 function renderRibbon() {
   const ds = destsSorted();
-  $('#ribbon').innerHTML = ds.map(d => `<button class="rib-seg ${isHidden(d.id) ? 'off' : ''}" style="${cvars(d.color)};--n:${Math.max(d.nights, .6)}" data-edit-dest="${d.id}" title="${esc(d.name)} · ${fmtShort(d.arrive)} – ${fmtShort(depart(d))}">${esc(d.name)} <span>${nightsTxt(d.nights)}</span></button>`).join('');
+  $('#ribbon').classList.toggle('focused', !!ui.dest);
+  $('#ribbon').innerHTML = (ui.dest ? `<button class="rib-back" data-dest-tl="" title="חזרה לכל המסלול">${ico('arrow', 'flip')}כל המסלול</button>` : '') + ds.map(d => `<button class="rib-seg ${ui.dest ? (ui.dest === d.id ? 'cur' : 'dim') : ui.hidden[d.id] ? 'off' : ''}" style="${cvars(d.color)};--n:${Math.max(d.nights, .6)}" data-edit-dest="${d.id}" title="${esc(d.name)} · ${fmtShort(d.arrive)} – ${fmtShort(depart(d))}">${esc(d.name)} <span>${nightsTxt(d.nights)}</span></button>`).join('');
 }
 
 function chipHtml(a, showDate = false) {
@@ -872,14 +881,14 @@ function renderSidebar() {
   let h = `<div class="sb-sec"><div class="sb-h"><span>יעדים</span><button class="icon-btn" data-act="add-dest" title="הוספת יעד">${ico('plus')}</button></div>`;
   if (!ds.length) h += `<p class="hint">עדיין אין יעדים.</p>`;
   h += `<ul class="dest-list">${ds.map(d => `
-    <li class="dest-item ${isHidden(d.id) ? 'off' : ''}" style="${cvars(d.color)}">
+    <li class="dest-item ${ui.hidden[d.id] ? 'off' : ''} ${ui.dest === d.id ? 'cur' : ''}" style="${cvars(d.color)}">
       <label class="swatch" title="שינוי צבע"><input type="color" value="${d.color}" data-color="${d.id}" aria-label="צבע ${esc(d.name)}"></label>
       <button class="di-main" data-edit-dest="${d.id}">
         <span class="di-name">${esc(d.name)}</span>
         <span class="di-sub">${fmtShort(d.arrive)} ← ${fmtShortY(depart(d))} · ${nightsTxt(d.nights)}</span>
         <span class="di-sub">${actsTxt(counts[d.id] || 0)}${hasCoords(d) ? '' : ' · <span class="warn">ללא מיקום</span>'}</span>
       </button>
-      <button class="icon-btn" data-toggle-dest="${d.id}" title="${isHidden(d.id) ? 'הצגה' : 'הסתרה'} בכל התצוגות">${ico(isHidden(d.id) ? 'eyeoff' : 'eye')}</button>
+      <button class="icon-btn" data-toggle-dest="${d.id}" title="${ui.hidden[d.id] ? 'הצגה' : 'הסתרה'} בכל התצוגות">${ico(ui.hidden[d.id] ? 'eyeoff' : 'eye')}</button>
     </li>`).join('')}</ul></div>`;
 
   const na = trip.activities.filter(a => a.mode === 'none' && !isHidden(a.destId)).sort(compareActs);
@@ -1104,7 +1113,8 @@ function gapHtml(destId, day, g) {
   return `<li class="tl-gap"><button type="button" data-act="add-at" data-dest="${destId}" data-day="${day}" data-mode="${g.mode}"${g.mode === 'hour' ? ` data-start="${g.start}"` : ''} title="${label}" aria-label="${label}">
     <span class="gp">${ico('plus')}</span><span class="gl">${label}</span></button></li>`;
 }
-function renderTimeline() {
+function renderTimeline() { return ui.dest ? renderMetroDest(ui.dest) : renderMetroTrip(); }
+function renderTimelineOld() {
   const ds = destsSorted().filter(d => !isHidden(d.id));
   const days = tripDays(), all = acts();
   let h = `<div class="tl">`;
@@ -1188,7 +1198,7 @@ function fillTable() {
     return `<tr class="${a.mode === 'none' ? 'na' : ''}" data-open="${a.id}" style="--c:${c}">
       <td class="t-date">${a.date ? `<b>${fmtShort(a.date)}</b><small>${fmtDow(a.date)}</small>` : '<span class="muted">ללא יום</span>'}${insAfter(a)}</td>
       <td class="t-time">${a.mode === 'none' ? '<span class="pill-na">לא משובץ</span>' : esc(timeTxt(a)) + (a.mode === 'part' ? ` <span class="muted">${partRange(a.part)}</span>` : '')}</td>
-      <td class="c-dest"><span class="t-dest"><span class="dot"></span>${esc(d.name)}</span></td>
+      <td class="c-dest"><button type="button" class="t-dest" data-edit-dest="${d.id}" title="רק היעד הזה"><span class="dot"></span>${esc(d.name)}</button></td>
       <td class="c-act"><span class="t-act"><span class="ci">${ico(a.type)}</span>${esc(a.title)}</span></td>
       <td class="c-type"><span class="t-type">${ico(a.type)}${esc(typeLabel(a.type))}</span></td>
       <td class="c-notes muted">${[a.place, a.notes].filter(Boolean).map(esc).join(' · ')}</td></tr>`;
@@ -1217,7 +1227,7 @@ function ensureLeaflet() {
 function css_cleanup() { $$('[data-leaflet]').forEach(n => n.remove()); }
 function popupHtml(d) {
   const items = acts().filter(a => a.destId === d.id).sort(compareActs);
-  return `<div class="pop" style="--c:${d.color}"><h4><span class="dot"></span>${esc(d.name)}</h4>
+  return `<div class="pop" style="--c:${d.color}"><h4 data-edit-dest="${d.id}" class="pop-h" title="רק היעד הזה"><span class="dot"></span>${esc(d.name)}</h4>
     <div class="sub">${fmtShort(d.arrive)} – ${fmtShort(depart(d))} · ${nightsTxt(d.nights)}</div>
     <ul>${items.map(a => `<li data-open="${a.id}" class="${a.mode === 'none' ? 'na' : ''}"><span class="ci">${ico(a.type)}</span><span>${esc(a.title)}</span><span class="tm">${a.date ? fmtShort(a.date) + ' · ' : ''}${esc(timeTxt(a))}</span></li>`).join('') || '<li>אין פעילויות</li>'}</ul></div>`;
 }
@@ -1584,13 +1594,14 @@ document.addEventListener('click', e => {
     openActivity(null, {date: t.dataset.day, mode: 'hour', start: slotAt(h), dur: 1, destId: pickDestForDay(t.dataset.day, h)});
     return;
   }
-  const b = t.closest('[data-act],[data-open],[data-edit-dest],[data-toggle-dest],[data-add-day],[data-view],[data-sort],[data-fly],[data-pick],[data-calmode],[data-goto-day]');
+  const b = t.closest('[data-act],[data-open],[data-edit-dest],[data-dest-tl],[data-toggle-dest],[data-add-day],[data-view],[data-sort],[data-fly],[data-pick],[data-calmode],[data-goto-day]');
   if (!b) return;
   if (b.dataset.calmode) { ui.calMode = b.dataset.calmode; saveUI(); renderView(); return; }
   if (b.dataset.gotoDay) { gotoDay(b.dataset.gotoDay); return; }
   if (b.dataset.view) { ui.view = b.dataset.view; pickDest = null; saveUI(); renderTop(); renderView(); return; }
   if (b.dataset.open) { openActivity(b.dataset.open); return; }
-  if (b.dataset.editDest) { openDest(b.dataset.editDest); return; }
+  if (b.dataset.editDest) { focusDest(b.dataset.editDest); return; }
+  if (b.dataset.destTl != null) { focusDest(b.dataset.destTl); return; }
   if (b.dataset.toggleDest) { const id = b.dataset.toggleDest; ui.hidden[id] = !ui.hidden[id]; if (!ui.hidden[id]) delete ui.hidden[id]; saveUI(); renderAll(); return; }
   if (b.dataset.addDay) { openActivity(null, {date: b.dataset.addDay, mode: 'hour', start: 9, dur: 1, destId: pickDestForDay(b.dataset.addDay, 9)}); return; }
   if (b.dataset.sort) { const k = b.dataset.sort; ui.sort = {key: k, dir: ui.sort.key === k ? -ui.sort.dir : 1}; saveUI(); renderTable(); return; }
@@ -1605,6 +1616,7 @@ document.addEventListener('click', e => {
   const act = b.dataset.act;
   if (b.tagName === 'A') e.preventDefault();
   if (act === 'add-dest') openDest();
+  else if (act === 'edit-dest') openDest(b.dataset.dest);
   else if (act === 'add-act') openActivity(null, {destId: b.dataset.dest, date: b.dataset.day || null, mode: b.dataset.day ? 'part' : 'none'});
   else if (act === 'add-at') openActivity(null, {destId: b.dataset.dest, date: b.dataset.day || null, mode: b.dataset.mode,
     start: b.dataset.start != null ? +b.dataset.start : 9, dur: 1, part: b.dataset.part});
@@ -1620,7 +1632,7 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-drag],[data-open]')) { e.preventDefault(); openActivity(e.target.dataset.id || e.target.dataset.open); }
-  if (e.key === 'Escape') { closeDrawer(); if (pickDest) { pickDest = null; renderView(); } }
+  if (e.key === 'Escape') { closeDrawer(); if (pickDest) { pickDest = null; renderView(); } else if (ui.dest && !document.querySelector('dialog[open]')) focusDest(null); }
 });
 document.addEventListener('change', e => {
   const id = e.target.dataset?.color; if (!id) return;
@@ -1640,7 +1652,7 @@ $('#importFile').addEventListener('change', async e => {
     trip = normalizeTrip({...data, copyId: uid()}); ui.hidden = {}; saveUI(); commit('הטיול יובא');
   } catch { toast('הקובץ אינו קובץ טיול תקין (JSON או עותק HTML של המתכנן)'); }
 });
-let rsT; addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { if (ui.view === 'calendar') renderView(); }, 150); });
+let rsT; addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { if (ui.view === 'calendar') renderView(); else if (ui.view === 'timeline') layoutMetro(); }, 150); });
 
 /* ---------- export helpers ---------- */
 const slug = () => (trip.name || 'trip').trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '-').slice(0, 60) || 'trip';
@@ -1682,6 +1694,7 @@ function saveHtmlCopy() {
 (async function init() {
   try { ui = {...uiDefaults, ...JSON.parse(lsGet('ui') || '{}')}; } catch { ui = {...uiDefaults}; }
   if (!VIEWS.some(v => v.id === ui.view)) ui.view = 'calendar';
+  ui.dest = null; // every visit starts on the whole trip
   let fallback = null;
   try { const s = $('#trip-data').textContent.trim(); if (s) fallback = JSON.parse(s); } catch {}
   const got = await VER.boot(fallback);
