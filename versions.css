@@ -1,0 +1,26 @@
+/* Shared-versions UI, on top of the planner's own styles */
+.ver-tag{cursor:pointer}
+.ver-tag.dirty{background:#fff0f0;color:#a61e1e;border-color:#f5c2c2}
+.ver-tag b{font-weight:700}
+#btnSaveVer.pulse{background:#fff4e0;border-color:#f5d9a8;color:#8a4b00}
+#dlgVer{width:min(680px,calc(100vw - 24px))}
+.ver-h{margin:0 0 6px;font-size:14px;display:flex;align-items:center;gap:8px}
+.ver-save{display:flex;flex-direction:column;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.ver-save .hint{margin:0}
+.ver-save .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ver-btns{display:flex;gap:8px;flex-wrap:wrap}
+.ver-save .err{color:var(--danger);margin:0;min-height:0}
+.ver-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ver-item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff}
+.ver-item.cur{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.ver-main{flex:1;min-width:0}
+.ver-title{font-weight:700;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ver-meta{color:var(--muted);font-size:12.5px;margin-top:2px}
+.ver-note{margin-top:6px;font-size:13px;color:var(--ink2);white-space:pre-wrap}
+.ver-acts{display:flex;gap:4px;align-items:center;flex:none}
+.ver-acts a.btn{text-decoration:none;color:inherit}
+.ver-badge{font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--line2);color:var(--ink2)}
+.ver-badge.new{background:#e6f4ea;color:#1e6b34}
+.ver-badge.draft{background:#fff4e0;color:#8a4b00}
+@media (max-width:760px){ .ver-save .row2{grid-template-columns:1fr} }
+@media print{ #btnVersions,#btnSaveVer{display:none} }
