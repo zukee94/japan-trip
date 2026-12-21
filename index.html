@@ -1248,8 +1248,9 @@ function showMapNote(txt) { const m = $('#map'); if (!m) return; let n = $('.map
 function drawLeaflet(ds) {
   const el = $('#map'); if (!el || el._leaflet_id) return;
   const map = mapInst = L.map(el, {zoomControl: true, attributionControl: true});
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO', subdomains: 'abcd', maxZoom: 19}).addTo(map);
+  // OpenStreetMap's own tiles: free, no key; fine for light personal use (https://operations.osmfoundation.org/policies/tiles/)
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19}).addTo(map);
   const pts = ds.filter(hasCoords);
   pts.forEach((d, i) => {
     const n = ds.indexOf(d) + 1;
