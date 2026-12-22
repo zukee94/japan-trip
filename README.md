@@ -15,3 +15,7 @@ Live: https://zukee94.github.io/japan-trip/
   Row Level Security lets anyone read and insert; update/delete are not granted.
   To remove a version, delete the row in the Supabase dashboard (Table editor).
 - `seed/` – the two original files' data (תכנון ראשוני, גיגירסה 1).
+
+## Updating
+Browsers cache files for ~10 minutes. When you change `config.js`, `versions.*` or `metro.*`,
+bump the `?v=N` number on their links in `index.html` so visitors get the new files immediately.

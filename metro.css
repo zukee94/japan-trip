@@ -48,7 +48,7 @@
 .m-hop[data-open]{cursor:pointer}
 .m-hop.todo{color:var(--muted);font-weight:600}
 .m-hop.side{transform:translateY(-50%);margin-top:0}
-.m-hop.side.l{transform:translate(-100%,-50%)}
+.m-hop.side.r{transform:translate(-100%,-50%)} /* inside the curve: right-side turns put the label to the left of the line */
 .m-hop.vert{transform:translate(-100%,-50%);margin-top:0;text-align:start;display:flex;gap:6px;align-items:baseline}
 .m-hop.vert b,.m-hop.vert span{display:inline}
 

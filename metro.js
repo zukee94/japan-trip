@@ -209,9 +209,12 @@ function drawMetroLine(box, els, vertical, st) {
       } else {
         // U-turn on the side the row ends on
         side = p.x < midX ? -1 : 1;
-        const k = 160, bulge = k * .75; // cubic U-turn: control points pushed out sideways
+        // Round U-turn: about a half circle, as wide as the free space beside the rows allows.
+        const x0 = side < 0 ? Math.min(p.x, q.x) : Math.max(p.x, q.x);
+        const room = (side < 0 ? x0 : R.width - x0) - 14;
+        const bulge = Math.max(110, Math.min((q.y - p.y) / 2, room)), k = bulge * 4 / 3;
         d = `M${p.x} ${p.y}C${p.x + side * k} ${p.y} ${q.x + side * k} ${q.y} ${q.x} ${q.y}`;
-        lx = Math.max(p.x, q.x) * (side > 0) + Math.min(p.x, q.x) * (side < 0) + side * (bulge + 8); ly = (p.y + q.y) / 2;
+        lx = x0 + side * (bulge - 12); ly = (p.y + q.y) / 2; // label sits just inside the curve
       }
       paths += `<path d="${d}" stroke="url(#${gid})" />`;
       const hop = st[i + 1]?.hop;
