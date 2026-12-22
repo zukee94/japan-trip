@@ -50,7 +50,7 @@ function tripStations() {
     let hop = null;
     if (prev) {
       const a = legTransit(prev, d); // routes.js: the same lookup the map uses
-      hop = a ? {title: a.title, sub: a.mode === 'hour' ? durTxt(a.dur) : (a.place || ''), id: a.id} : {todo: true};
+      hop = a ? {title: a.title, sub: a.mode === 'hour' ? durTxt(a.dur) : placeLabel(a.place), id: a.id} : {todo: true};
     }
     const mine = all.filter(a => a.destId === d.id && (a.mode !== 'none' || ui.showNA)).sort(compareActs);
     const sleeps = mine.filter(a => a.type === 'sleep');

@@ -4,12 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>יפן · מתכנן טיולים</title>
-<link rel="stylesheet" href="versions.css?v=12">
-<script src="config.js?v=12"></script>
-<script src="versions.js?v=12"></script>
-<link rel="stylesheet" href="metro.css?v=12">
-<script src="metro.js?v=12"></script>
-<script src="routes.js?v=12"></script>
+<link rel="stylesheet" href="versions.css?v=15">
+<script src="config.js?v=15"></script>
+<script src="versions.js?v=15"></script>
+<link rel="stylesheet" href="metro.css?v=15">
+<script src="metro.js?v=15"></script>
+<script src="routes.js?v=15"></script>
 <style>
 :root{
   --bg:#f5f4f0; --panel:#fff; --ink:#1c1f23; --ink2:#454b54; --muted:#7a8089;
@@ -363,6 +363,8 @@ dialog.dlg form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px
 .col-custom input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
 .find-row{display:flex;gap:8px}
 .find-row input{flex:1}
+.find-row .ext-link{flex:none;align-self:center;color:var(--ink2)}
+.find-row .ext-link[hidden]{display:none}
 .linkbtn{border:0;background:none;padding:0;color:var(--focus);font-weight:700;text-decoration:underline;font-size:inherit}
 .find-status{font-size:12.5px;color:var(--muted);margin-top:-4px}
 .find-status.ok{color:#2b8a3e}
@@ -510,7 +512,7 @@ dialog.dlg form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px
       <div class="parts" id="aPartBox"><button type="button" class="part-btn" data-part="morning" aria-pressed="true"><b>בוקר</b><small dir="ltr">⁦06:00–12:00⁩</small></button><button type="button" class="part-btn" data-part="noon" aria-pressed="false"><b>צהריים</b><small dir="ltr">⁦12:00–17:00⁩</small></button><button type="button" class="part-btn" data-part="evening" aria-pressed="false"><b>ערב</b><small dir="ltr">⁦17:00–22:00⁩</small></button><button type="button" class="part-btn" data-part="full" aria-pressed="false"><b>יום שלם</b><small dir="ltr">⁦06:00–22:00⁩</small></button></div>
       <p class="hint" id="aNoneBox" hidden="">פעילות לא משובצת מוצגת בלוח השנה בשקיפות (ביום שנבחר, או כ״רעיון״ לכל ימי השהייה ביעד). אפשר להסתיר את כל הלא־משובצים מהמתג בסרגל העליון.</p>
       <div class="fld"><span>מקום <em>(רשות)</em></span>
-        <div class="find-row"><input id="aPlace" placeholder="שם המקום, כתובת או קישור מגוגל מפות" autocomplete="off"><button type="button" class="btn" id="aFind">איתור במפה</button></div>
+        <div class="find-row"><input id="aPlace" placeholder="שם המקום, כתובת או קישור מגוגל מפות" autocomplete="off"><a class="icon-btn ext-link" id="aOpen" target="_blank" rel="noopener" title="פתיחה בגוגל מפות" aria-label="פתיחה בגוגל מפות" hidden></a><button type="button" class="btn" id="aFind">איתור במפה</button></div>
       </div>
       <div class="find-status" id="aFindStatus"></div>
       <label class="fld"><span>הערות</span><textarea id="aNotes" rows="2"></textarea></label>
@@ -532,7 +534,7 @@ dialog.dlg form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px
       <div class="fld"><span>עיר / יעד</span>
         <div class="find-row"><input id="dName" placeholder="לדוגמה: רומא" autocomplete="off"><button type="button" class="btn" id="dFind">איתור במפה</button></div>
       </div>
-      <label class="fld"><span>קישור מגוגל מפות <em>(רשות)</em></span><input id="dLink" dir="ltr" placeholder="הדביקו כאן קישור למקום מגוגל מפות" autocomplete="off"></label>
+      <div class="fld"><span>קישור מגוגל מפות <em>(רשות)</em></span><div class="find-row"><input id="dLink" dir="ltr" placeholder="הדביקו כאן קישור למקום מגוגל מפות" autocomplete="off"><a class="icon-btn ext-link" id="dOpen" target="_blank" rel="noopener" title="פתיחה בגוגל מפות" aria-label="פתיחה בגוגל מפות" hidden></a></div></div>
       <div class="find-status" id="dFindStatus"></div>
       <div class="row2">
         <label class="fld"><span>קו רוחב</span><input id="dLat" inputmode="decimal" dir="ltr" placeholder="41.9028"></label>
@@ -578,6 +580,8 @@ const toISO = d => d.toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = toD(iso); d.setUTCDate(d.getUTCDate() + n); return toISO(d); };
 const diffDays = (a, b) => Math.round((toD(b) - toD(a)) / 86400000);
 const fmt = (iso, o) => toD(iso).toLocaleDateString(LOC, {timeZone: 'UTC', ...o});
+/* A place that is a Google Maps link is shown as its name, or as "גוגל מפות". */
+const placeLabel = p => { const l = parseMapsLink(p); return l ? (l.name || 'גוגל מפות') : (p || ''); };
 const fmtShort = iso => fmt(iso, {day: 'numeric', month: 'short'});
 const fmtDow = iso => fmt(iso, {weekday: 'short'});
 const fmtLong = iso => fmt(iso, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
@@ -637,6 +641,7 @@ const P = {
   search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   sort:'<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>',
+  external:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   globe:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
 };
 const ico = (id, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[id] || P.other}</svg>`;
@@ -1091,7 +1096,7 @@ function renderCalendar() {
     items.forEach(it => {
       const a = it.a, w = 100 / it.ncol, x = it.col * w, ht = (it.e - it.s) * HH;
       const compact = ht < 38 ? 'compact' : '';
-      const meta = a.mode === 'part' ? `${PARTS[a.part].label} · ${partRange(a.part)}` : timeTxt(a) + (a.place ? ` · ${a.place}` : '');
+      const meta = a.mode === 'part' ? `${PARTS[a.part].label} · ${partRange(a.part)}` : timeTxt(a) + (a.place ? ` · ${placeLabel(a.place)}` : '');
       h += `<div class="ev ${a.mode === 'part' ? 'ev-part' : 'ev-hour'} ${compact} ${it.clipped ? 'clipped' : ''}" data-drag data-id="${a.id}" tabindex="0"
         style="--c:${colorOf(a)};top:${(it.s - S) * HH + 1}px;height:${ht - 2}px;inset-inline-start:calc(${x}% + 2px);width:calc(${w}% - 4px)"
         title="${esc(a.title)} · ${esc(typeLabel(a.type))} · ${esc(timeTxt(a))}">
@@ -1147,7 +1152,7 @@ function renderTimelineOld() {
           <span class="tl-ic">${ico(a.type)}</span>
           <div class="tl-time">${a.mode === 'part' ? `${PARTS[a.part].label} <span class="tl-sub">${partRange(a.part)}</span>` : esc(timeTxt(a))}</div>
           <div class="tl-body"><div class="tl-title">${esc(a.title)}</div>
-          <div class="tl-sub">${esc(typeLabel(a.type))}${a.place ? ' · ' + esc(a.place) : ''}${a.notes ? ' · ' + esc(a.notes) : ''}</div></div>
+          <div class="tl-sub">${esc(typeLabel(a.type))}${a.place ? ' · ' + esc(placeLabel(a.place)) : ''}${a.notes ? ' · ' + esc(a.notes) : ''}</div></div>
         </li>`).join('')}${gapHtml(d.id, day, gapSlot(items, items.length))}</ol>`;
       h += `</div></div>`;
     });
@@ -1208,7 +1213,7 @@ function fillTable() {
       <td class="c-dest"><button type="button" class="t-dest" data-edit-dest="${d.id}" title="רק היעד הזה"><span class="dot"></span>${esc(d.name)}</button></td>
       <td class="c-act"><span class="t-act"><span class="ci">${ico(a.type)}</span>${esc(a.title)}</span></td>
       <td class="c-type"><span class="t-type">${ico(a.type)}${esc(typeLabel(a.type))}</span></td>
-      <td class="c-notes muted">${[a.place, a.notes].filter(Boolean).map(esc).join(' · ')}</td></tr>`;
+      <td class="c-notes muted">${[a.place && (parseMapsLink(a.place) ? `<a href="${esc(a.place)}" target="_blank" rel="noopener">${esc(placeLabel(a.place))}</a>` : esc(a.place)), a.notes && esc(a.notes)].filter(Boolean).join(' · ')}</td></tr>`;
   }).join('') : `<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">אין פעילויות להצגה</td></tr>`;
 }
 
@@ -1240,7 +1245,7 @@ function popupHtml(d) {
 }
 function renderMap() {
   const ds = destsSorted().filter(d => !isHidden(d.id));
-  view.innerHTML = `<div class="map-wrap ${pickDest ? 'picking' : ''}"><div id="map" dir="ltr"></div><div class="map-side">
+  view.innerHTML = `<div class="map-wrap ${pickDest ? 'picking' : ''}"><div id="map" dir="ltr"></div><div class="map-side${ui.dest ? ' focus' : ''}">
     ${ds.map((d, i) => `<div class="map-dest" style="${cvars(d.color)}" data-fly="${d.id}">
       <span class="num">${i + 1}</span><div style="flex:1;min-width:0"><div class="nm">${esc(d.name)}</div>
       <div class="sub">${fmtShort(d.arrive)} – ${fmtShort(depart(d))} · ${actsTxt(acts().filter(a => a.destId === d.id).length)}</div>
@@ -1347,7 +1352,7 @@ function openActivity(id, preset = {}) {
   $('#aDest').value = editA.destId;
   fillDays(editA.destId, editA.date);
   $('#aDel').hidden = !src; $('#aErr').textContent = '';
-  actGeoStatus();
+  actGeoStatus(); syncOpenLink($('#aPlace'), $('#aOpen'));
   syncActForm();
   closeDrawer();
   dlgA.showModal();
@@ -1373,7 +1378,7 @@ $('#formAct').addEventListener('submit', e => {
   if (a.mode !== 'none' && !a.date) { $('#aErr').textContent = 'כדי לשבץ לשעה או לחלק מהיום צריך לבחור יום (או לבחור ״לא משובץ״).'; return; }
   a.dur = Math.max(.5, Math.min(a.dur, 24 - a.start));
   const gl = parseMapsLink(a.place); // a link pasted without pressing "find"
-  if (gl?.lat != null) { a.lat = gl.lat; a.lon = gl.lon; if (gl.name) a.place = gl.name; }
+  if (gl?.lat != null) { a.lat = gl.lat; a.lon = gl.lon; }
   if (a.id) Object.assign(actById(a.id), a); else trip.activities.push({...a, id: uid()});
   dlgA.close(); commit(a.id ? 'הפעילות עודכנה' : 'הפעילות נוספה');
 });
@@ -1445,7 +1450,7 @@ async function findActPlace() {
     actGeoStatus('קורא את הקישור…');
     const p = await mapsLinkLocation(raw, d);
     if (p.error) { actGeoStatus(p.error, 'bad'); return; }
-    editA.lat = p.lat; editA.lon = p.lon; $('#aPlace').value = p.name || ''; // a dropped pin has no name
+    editA.lat = p.lat; editA.lon = p.lon; // the link itself stays in the field
     actGeoStatus();
     if (p.approx) $('#aFindStatus').insertAdjacentHTML('afterbegin', '<div>בקישור לא היו קואורדינטות, אז המיקום נמצא לפי שם המקום. כדאי לוודא במפה.</div>');
     return;
@@ -1462,6 +1467,13 @@ async function findActPlace() {
   } catch { actGeoStatus('לא נמצא. נסו שם אחר או כתובת, או הדביקו קישור מגוגל מפות.', 'bad'); }
 }
 $('#aFind').onclick = findActPlace;
+/* The "open in Google Maps" icon beside a field, shown only while it holds a Google Maps link. */
+function syncOpenLink(input, a) {
+  const v = input.value.trim(), ok = !!parseMapsLink(v);
+  a.hidden = !ok; if (ok) { a.href = v; if (!a.firstChild) a.innerHTML = ico('external'); }
+}
+$('#aPlace').addEventListener('input', () => syncOpenLink($('#aPlace'), $('#aOpen')));
+$('#dLink').addEventListener('input', () => syncOpenLink($('#dLink'), $('#dOpen')));
 $('#aPlace').addEventListener('paste', () => setTimeout(() => { if (parseMapsLink($('#aPlace').value)) findActPlace(); }));
 $('#aFindStatus').addEventListener('click', e => { if (e.target.id === 'aGeoClear') { editA.lat = editA.lon = null; actGeoStatus(); } });
 
@@ -1488,7 +1500,7 @@ function openDest(id) {
   $('#dHead').textContent = src ? 'עריכת יעד' : 'יעד חדש';
   $('#dName').value = editD.name; $('#dLat').value = editD.lat ?? ''; $('#dLon').value = editD.lon ?? '';
   $('#dArrive').value = editD.arrive; $('#dNights').value = editD.nights;
-  $('#dFindStatus').textContent = ''; $('#dFindStatus').className = 'find-status'; $('#dLink').value = '';
+  $('#dFindStatus').textContent = ''; $('#dFindStatus').className = 'find-status'; $('#dLink').value = ''; syncOpenLink($('#dLink'), $('#dOpen'));
   $('#dDel').hidden = !src; $('#dErr').textContent = '';
   syncDestForm();
   closeDrawer();
@@ -1505,6 +1517,7 @@ $('#dWarn').addEventListener('click', e => {
 });
 async function destFromLink() {
   const st = $('#dFindStatus'), raw = $('#dLink').value.trim();
+  syncOpenLink($('#dLink'), $('#dOpen'));
   if (!raw) return;
   if (!parseMapsLink(raw)) { st.textContent = 'זה לא נראה כמו קישור מגוגל מפות.'; st.className = 'find-status bad'; return; }
   st.textContent = 'קורא את הקישור…'; st.className = 'find-status';
