@@ -16,6 +16,15 @@ Live: https://zukee94.github.io/japan-trip/
   To remove a version, delete the row in the Supabase dashboard (Table editor).
 - `seed/` – the two original files' data (תכנון ראשוני, גיגירסה 1).
 
+## Google Maps short links
+
+Browsers can't follow Google's short share links (maps.app.goo.gl) to read the
+location, so the site asks a small Supabase Edge Function, `maps-link`, to do it.
+Its code is in `supabase/functions/maps-link/index.ts`; it was deployed from the
+Supabase dashboard (Edge Functions) with "Verify JWT" off. It only accepts
+Google Maps short links and only follows them to Google Maps addresses.
+To change it, paste the new code into the function's Code tab and deploy.
+
 ## Updating
 Browsers cache files for ~10 minutes. When you change `config.js`, `versions.*` or `metro.*`,
 bump the `?v=N` number on their links in `index.html` so visitors get the new files immediately.

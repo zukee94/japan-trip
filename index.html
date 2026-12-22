@@ -4,12 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>יפן · מתכנן טיולים</title>
-<link rel="stylesheet" href="versions.css?v=11">
-<script src="config.js?v=11"></script>
-<script src="versions.js?v=11"></script>
-<link rel="stylesheet" href="metro.css?v=11">
-<script src="metro.js?v=11"></script>
-<script src="routes.js?v=11"></script>
+<link rel="stylesheet" href="versions.css?v=12">
+<script src="config.js?v=12"></script>
+<script src="versions.js?v=12"></script>
+<link rel="stylesheet" href="metro.css?v=12">
+<script src="metro.js?v=12"></script>
+<script src="routes.js?v=12"></script>
 <style>
 :root{
   --bg:#f5f4f0; --panel:#fff; --ink:#1c1f23; --ink2:#454b54; --muted:#7a8089;
@@ -1373,7 +1373,7 @@ $('#formAct').addEventListener('submit', e => {
   if (a.mode !== 'none' && !a.date) { $('#aErr').textContent = 'כדי לשבץ לשעה או לחלק מהיום צריך לבחור יום (או לבחור ״לא משובץ״).'; return; }
   a.dur = Math.max(.5, Math.min(a.dur, 24 - a.start));
   const gl = parseMapsLink(a.place); // a link pasted without pressing "find"
-  if (gl) { a.lat = gl.lat; a.lon = gl.lon; if (gl.name) a.place = gl.name; }
+  if (gl?.lat != null) { a.lat = gl.lat; a.lon = gl.lon; if (gl.name) a.place = gl.name; }
   if (a.id) Object.assign(actById(a.id), a); else trip.activities.push({...a, id: uid()});
   dlgA.close(); commit(a.id ? 'הפעילות עודכנה' : 'הפעילות נוספה');
 });
@@ -1383,17 +1383,55 @@ $('#aDel').onclick = () => {
 };
 
 /* ---------- activity location: OpenStreetMap search or a Google Maps link ---------- */
+/* A Google Maps link -> {lat, lon, name}. Links without coordinates
+   (short share links, name-only links) come back as {nocoords, short, name}. */
 function parseMapsLink(txt) {
   const t = String(txt || '').trim();
-  if (!/^https?:\/\//i.test(t)) return null;
+  if (!/^https?:\/\/\S+$/i.test(t)) return null;
   let u; try { u = decodeURIComponent(t); } catch { u = t; }
-  const m = u.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) || u.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)
-    || u.match(/[?&](?:q|query|ll|center|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
-  if (!m) return {short: true};
+  const host = (u.match(/^https?:\/\/([^/?#]+)/i) || [])[1]?.toLowerCase() || '';
+  const short = host === 'maps.app.goo.gl' || host === 'goo.gl';
+  if (!short && !/(^|\.)google\.[a-z.]+$/.test(host) && !/^maps\.google\./.test(host)) return null;
+  const n = u.match(/\/place\/([^/@?]+)/) || u.match(/[?&]q=([^&]+)/);
+  const name = n ? n[1].replace(/\+/g, ' ').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim() : '';
+  const num = '(-?\\d+(?:\\.\\d+)?)';
+  const m = u.match(new RegExp(`!3d${num}!4d${num}`)) || u.match(new RegExp(`/(?:search|place|dir)/${num},\\s*\\+?${num}`))
+    || u.match(new RegExp(`[?&](?:q|query|ll|center|destination)=${num},\\s*\\+?${num}`)) || u.match(new RegExp(`@${num},${num}`));
+  if (!m) return {nocoords: true, short, name: /^-?\d/.test(name) ? '' : name};
   const lat = +(+m[1]).toFixed(6), lon = +(+m[2]).toFixed(6);
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-  const n = u.match(/\/place\/([^/@?]+)/);
-  return {lat, lon, name: n ? n[1].replace(/\+/g, ' ').trim() : ''};
+  return {lat, lon, name: /^-?\d/.test(name) ? '' : name};
+}
+/* Same, but also follows short share links (through our Supabase function,
+   since browsers can't read Google's redirect) and, as a last resort,
+   searches the place name on OpenStreetMap. */
+async function mapsLinkLocation(txt, near) {
+  let p = parseMapsLink(txt);
+  if (!p || p.lat != null) return p;
+  if (p.short) {
+    const C = window.TRIP_CONFIG || {};
+    try {
+      const r = await fetch(`${C.supabaseUrl}/functions/v1/maps-link?u=${encodeURIComponent(String(txt).trim())}`, {headers: {apikey: C.supabaseKey}});
+      const j = await r.json();
+      if (j.url) p = parseMapsLink(j.url) || p;
+    } catch {}
+    if (p.lat != null) return p;
+  }
+  if (p.name) {
+    const hit = await osmSearch(p.name, near);
+    if (hit) return {lat: hit.lat, lon: hit.lon, name: p.name, approx: true};
+  }
+  return {error: p.short ? 'לא הצלחנו לפתוח את הקישור המקוצר. נסו שוב, או הדביקו את הכתובת המלאה מהדפדפן.' : 'בקישור הזה אין מיקום.'};
+}
+async function osmSearch(q, near) {
+  const search = async extra => {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=he&q=' + encodeURIComponent(q) + extra, {headers: {Accept: 'application/json'}});
+    const h = (await r.json())[0];
+    return h && {lat: +(+h.lat).toFixed(6), lon: +(+h.lon).toFixed(6), label: h.display_name};
+  };
+  // first near the destination, then anywhere
+  const box = near && hasCoords(near) ? `&bounded=1&viewbox=${near.lon - .6},${+near.lat + .6},${+near.lon + .6},${near.lat - .6}` : '';
+  return (box && await search(box)) || await search('');
 }
 function actGeoStatus(msg, cls = '') {
   const st = $('#aFindStatus');
@@ -1402,25 +1440,25 @@ function actGeoStatus(msg, cls = '') {
   st.innerHTML = editA.lat != null ? `מיקום נקבע (${(+editA.lat).toFixed(4)}, ${(+editA.lon).toFixed(4)}) · <button type="button" class="linkbtn" id="aGeoClear">הסרת המיקום</button>` : '';
 }
 async function findActPlace() {
-  const raw = $('#aPlace').value.trim();
-  const link = parseMapsLink(raw);
-  if (link?.short) { actGeoStatus('קישור מקוצר (maps.app.goo.gl) לא מכיל מיקום. פתחו אותו בדפדפן והעתיקו את הכתובת המלאה משורת הכתובת.', 'bad'); return; }
-  if (link) { editA.lat = link.lat; editA.lon = link.lon; if (link.name) $('#aPlace').value = link.name; actGeoStatus(); return; }
-  const q = raw || $('#aTitle').value.trim(), d = destById($('#aDest').value);
+  const raw = $('#aPlace').value.trim(), d = destById($('#aDest').value);
+  if (parseMapsLink(raw)) {
+    actGeoStatus('קורא את הקישור…');
+    const p = await mapsLinkLocation(raw, d);
+    if (p.error) { actGeoStatus(p.error, 'bad'); return; }
+    editA.lat = p.lat; editA.lon = p.lon; $('#aPlace').value = p.name || ''; // a dropped pin has no name
+    actGeoStatus();
+    if (p.approx) $('#aFindStatus').insertAdjacentHTML('afterbegin', '<div>בקישור לא היו קואורדינטות, אז המיקום נמצא לפי שם המקום. כדאי לוודא במפה.</div>');
+    return;
+  }
+  const q = raw || $('#aTitle').value.trim();
   if (!q) { actGeoStatus('הקלידו שם מקום, או הדביקו קישור מגוגל מפות', 'bad'); return; }
   actGeoStatus('מחפש ב־OpenStreetMap…');
-  const search = async extra => {
-    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=he&q=' + encodeURIComponent(q) + extra, {headers: {Accept: 'application/json'}});
-    return (await r.json())[0];
-  };
   try {
-    // first near the destination, then anywhere
-    const box = d && hasCoords(d) ? `&bounded=1&viewbox=${d.lon - .6},${+d.lat + .6},${+d.lon + .6},${d.lat - .6}` : '';
-    const hit = (box && await search(box)) || await search('');
+    const hit = await osmSearch(q, d);
     if (!hit) throw 0;
-    editA.lat = +(+hit.lat).toFixed(6); editA.lon = +(+hit.lon).toFixed(6);
+    editA.lat = hit.lat; editA.lon = hit.lon;
     actGeoStatus();
-    $('#aFindStatus').insertAdjacentHTML('afterbegin', `<div>נמצא: ${esc(hit.display_name)}</div>`);
+    $('#aFindStatus').insertAdjacentHTML('afterbegin', `<div>נמצא: ${esc(hit.label)}</div>`);
   } catch { actGeoStatus('לא נמצא. נסו שם אחר או כתובת, או הדביקו קישור מגוגל מפות.', 'bad'); }
 }
 $('#aFind').onclick = findActPlace;
@@ -1465,14 +1503,18 @@ $('#dWarn').addEventListener('click', e => {
   let a = $('#dArrive').value; while (a < todayISO()) a = addYear(a, 1);
   $('#dArrive').value = a; syncDestForm();
 });
-function destFromLink() {
-  const st = $('#dFindStatus'), link = parseMapsLink($('#dLink').value);
-  if (!$('#dLink').value.trim()) return;
-  if (!link) { st.textContent = 'זה לא נראה כמו קישור מגוגל מפות.'; st.className = 'find-status bad'; return; }
-  if (link.short) { st.textContent = 'קישור מקוצר (maps.app.goo.gl) לא מכיל מיקום. פתחו אותו בדפדפן והעתיקו את הכתובת המלאה משורת הכתובת.'; st.className = 'find-status bad'; return; }
+async function destFromLink() {
+  const st = $('#dFindStatus'), raw = $('#dLink').value.trim();
+  if (!raw) return;
+  if (!parseMapsLink(raw)) { st.textContent = 'זה לא נראה כמו קישור מגוגל מפות.'; st.className = 'find-status bad'; return; }
+  st.textContent = 'קורא את הקישור…'; st.className = 'find-status';
+  const link = await mapsLinkLocation(raw);
+  if ($('#dLink').value.trim() !== raw) return; // changed meanwhile
+  if (link.error) { st.textContent = link.error; st.className = 'find-status bad'; return; }
   $('#dLat').value = link.lat; $('#dLon').value = link.lon;
   if (!$('#dName').value.trim() && link.name) $('#dName').value = link.name;
-  st.textContent = `המיקום נלקח מהקישור${link.name ? ': ' + link.name : ''} (${link.lat.toFixed(4)}, ${link.lon.toFixed(4)})`; st.className = 'find-status ok';
+  st.textContent = `המיקום נלקח מהקישור${link.name ? ': ' + link.name : ''} (${link.lat.toFixed(4)}, ${link.lon.toFixed(4)})${link.approx ? '. בקישור לא היו קואורדינטות, אז המיקום נמצא לפי השם. כדאי לוודא.' : ''}`;
+  st.className = 'find-status ok';
 }
 $('#dLink').addEventListener('paste', () => setTimeout(destFromLink));
 $('#dLink').addEventListener('change', destFromLink);
@@ -1493,7 +1535,8 @@ $('#dFind').onclick = async () => {
 };
 $('#formDest').addEventListener('submit', e => {
   e.preventDefault();
-  if ($('#dLink').value.trim() && parseMapsLink($('#dLink').value)?.lat != null) destFromLink();
+  const dl = parseMapsLink($('#dLink').value);
+  if (dl?.lat != null) { $('#dLat').value = dl.lat; $('#dLon').value = dl.lon; }
   if (parseMapsLink($('#dName').value)) { $('#dErr').textContent = 'בשדה השם יש קישור. לחצו ״איתור במפה״ או הזינו שם.'; return; }
   const name = $('#dName').value.trim(), arrive = $('#dArrive').value, nights = Math.max(0, parseInt($('#dNights').value) || 0);
   if (!name) { $('#dErr').textContent = 'נא להזין שם יעד.'; return; }
