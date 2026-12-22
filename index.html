@@ -4,11 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>יפן · מתכנן טיולים</title>
-<link rel="stylesheet" href="versions.css?v=8">
-<script src="config.js?v=8"></script>
-<script src="versions.js?v=8"></script>
-<link rel="stylesheet" href="metro.css?v=8">
-<script src="metro.js?v=8"></script>
+<link rel="stylesheet" href="versions.css?v=10">
+<script src="config.js?v=10"></script>
+<script src="versions.js?v=10"></script>
+<link rel="stylesheet" href="metro.css?v=10">
+<script src="metro.js?v=10"></script>
+<script src="routes.js?v=10"></script>
 <style>
 :root{
   --bg:#f5f4f0; --panel:#fff; --ink:#1c1f23; --ink2:#454b54; --muted:#7a8089;
@@ -508,7 +509,10 @@ dialog.dlg form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px
       </div>
       <div class="parts" id="aPartBox"><button type="button" class="part-btn" data-part="morning" aria-pressed="true"><b>בוקר</b><small dir="ltr">⁦06:00–12:00⁩</small></button><button type="button" class="part-btn" data-part="noon" aria-pressed="false"><b>צהריים</b><small dir="ltr">⁦12:00–17:00⁩</small></button><button type="button" class="part-btn" data-part="evening" aria-pressed="false"><b>ערב</b><small dir="ltr">⁦17:00–22:00⁩</small></button><button type="button" class="part-btn" data-part="full" aria-pressed="false"><b>יום שלם</b><small dir="ltr">⁦06:00–22:00⁩</small></button></div>
       <p class="hint" id="aNoneBox" hidden="">פעילות לא משובצת מוצגת בלוח השנה בשקיפות (ביום שנבחר, או כ״רעיון״ לכל ימי השהייה ביעד). אפשר להסתיר את כל הלא־משובצים מהמתג בסרגל העליון.</p>
-      <label class="fld"><span>מקום <em>(רשות)</em></span><input id="aPlace" placeholder="כתובת או שם המקום" autocomplete="off"></label>
+      <div class="fld"><span>מקום <em>(רשות)</em></span>
+        <div class="find-row"><input id="aPlace" placeholder="שם המקום, כתובת או קישור מגוגל מפות" autocomplete="off"><button type="button" class="btn" id="aFind">איתור במפה</button></div>
+      </div>
+      <div class="find-status" id="aFindStatus"></div>
       <label class="fld"><span>הערות</span><textarea id="aNotes" rows="2"></textarea></label>
       <p class="err" id="aErr"></p>
     </div>
@@ -690,7 +694,7 @@ function normalizeTrip(t) {
     a.mode = ['hour', 'part', 'none'].includes(a.mode) ? a.mode : 'none';
     a.date ||= null; if (!a.date && a.mode !== 'none') a.mode = 'none';
     a.start = +a.start || 0; a.dur = +a.dur || 1; a.part = PARTS[a.part] ? a.part : 'morning';
-    a.place ??= ''; a.notes ??= '';
+    a.place ??= ''; a.notes ??= ''; a.lat ??= null; a.lon ??= null;
   });
   return t;
 }
@@ -1255,15 +1259,17 @@ function drawLeaflet(ds) {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19}).addTo(map);
   const pts = ds.filter(hasCoords);
   pts.forEach((d, i) => {
-    const n = ds.indexOf(d) + 1;
-    L.marker([d.lat, d.lon], {icon: L.divIcon({className: '', html: `<div class="pin" style="${cvars(d.color)}"><span>${n}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 40], popupAnchor: [0, -38]})})
-      .addTo(map).bindPopup(popupHtml(d), {maxWidth: 300})._dest = d.id;
-    const nx = pts[i + 1];
-    if (nx) L.polyline([[d.lat, d.lon], [nx.lat, nx.lon]], {color: d.color, weight: 3, opacity: .85, dashArray: '7 8'}).addTo(map);
+    const n = destsSorted().indexOf(d) + 1;
+    const m = L.marker([d.lat, d.lon], {title: d.name, icon: L.divIcon({className: '', html: `<div class="pin" style="${cvars(d.color)}"><span>${n}</span></div>`, iconSize: [34, 34], iconAnchor: [17, 40], popupAnchor: [0, -38]})}).addTo(map);
+    m._dest = d.id;
+    // a click focuses the destination; once focused, it shows the activity list
+    if (ui.dest === d.id) m.bindPopup(popupHtml(d), {maxWidth: 300});
+    else m.on('click', () => focusDest(d.id));
   });
   if (pts.length > 1) map.fitBounds(pts.map(d => [d.lat, d.lon]), {padding: [50, 50]});
   else if (pts.length === 1) map.setView([pts[0].lat, pts[0].lon], 11);
   else map.setView([30, 15], 2);
+  drawRoutes(map, ds); // routes.js: real-looking legs, focus-mode animation
   map.on('click', e => {
     if (!pickDest) return;
     const d = destById(pickDest); pickDest = null;
@@ -1340,6 +1346,7 @@ function openActivity(id, preset = {}) {
   $('#aDest').value = editA.destId;
   fillDays(editA.destId, editA.date);
   $('#aDel').hidden = !src; $('#aErr').textContent = '';
+  actGeoStatus();
   syncActForm();
   closeDrawer();
   dlgA.showModal();
@@ -1364,6 +1371,8 @@ $('#formAct').addEventListener('submit', e => {
   if (!a.title) { $('#aErr').textContent = 'נא להזין כותרת לפעילות.'; $('#aTitle').focus(); return; }
   if (a.mode !== 'none' && !a.date) { $('#aErr').textContent = 'כדי לשבץ לשעה או לחלק מהיום צריך לבחור יום (או לבחור ״לא משובץ״).'; return; }
   a.dur = Math.max(.5, Math.min(a.dur, 24 - a.start));
+  const gl = parseMapsLink(a.place); // a link pasted without pressing "find"
+  if (gl) { a.lat = gl.lat; a.lon = gl.lon; if (gl.name) a.place = gl.name; }
   if (a.id) Object.assign(actById(a.id), a); else trip.activities.push({...a, id: uid()});
   dlgA.close(); commit(a.id ? 'הפעילות עודכנה' : 'הפעילות נוספה');
 });
@@ -1371,6 +1380,51 @@ $('#aDel').onclick = () => {
   if (!editA?.id || !confirm(`למחוק את ״${editA.title}״?`)) return;
   trip.activities = trip.activities.filter(x => x.id !== editA.id); dlgA.close(); commit('הפעילות נמחקה');
 };
+
+/* ---------- activity location: OpenStreetMap search or a Google Maps link ---------- */
+function parseMapsLink(txt) {
+  const t = String(txt || '').trim();
+  if (!/^https?:\/\//i.test(t)) return null;
+  let u; try { u = decodeURIComponent(t); } catch { u = t; }
+  const m = u.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) || u.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)
+    || u.match(/[?&](?:q|query|ll|center|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+  if (!m) return {short: true};
+  const lat = +(+m[1]).toFixed(6), lon = +(+m[2]).toFixed(6);
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const n = u.match(/\/place\/([^/@?]+)/);
+  return {lat, lon, name: n ? n[1].replace(/\+/g, ' ').trim() : ''};
+}
+function actGeoStatus(msg, cls = '') {
+  const st = $('#aFindStatus');
+  if (msg) { st.innerHTML = msg; st.className = 'find-status ' + cls; return; }
+  st.className = 'find-status' + (editA.lat != null ? ' ok' : '');
+  st.innerHTML = editA.lat != null ? `מיקום נקבע (${(+editA.lat).toFixed(4)}, ${(+editA.lon).toFixed(4)}) · <button type="button" class="linkbtn" id="aGeoClear">הסרת המיקום</button>` : '';
+}
+async function findActPlace() {
+  const raw = $('#aPlace').value.trim();
+  const link = parseMapsLink(raw);
+  if (link?.short) { actGeoStatus('קישור מקוצר (maps.app.goo.gl) לא מכיל מיקום. פתחו אותו בדפדפן והעתיקו את הכתובת המלאה משורת הכתובת.', 'bad'); return; }
+  if (link) { editA.lat = link.lat; editA.lon = link.lon; if (link.name) $('#aPlace').value = link.name; actGeoStatus(); return; }
+  const q = raw || $('#aTitle').value.trim(), d = destById($('#aDest').value);
+  if (!q) { actGeoStatus('הקלידו שם מקום, או הדביקו קישור מגוגל מפות', 'bad'); return; }
+  actGeoStatus('מחפש ב־OpenStreetMap…');
+  const search = async extra => {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=he&q=' + encodeURIComponent(q) + extra, {headers: {Accept: 'application/json'}});
+    return (await r.json())[0];
+  };
+  try {
+    // first near the destination, then anywhere
+    const box = d && hasCoords(d) ? `&bounded=1&viewbox=${d.lon - .6},${+d.lat + .6},${+d.lon + .6},${d.lat - .6}` : '';
+    const hit = (box && await search(box)) || await search('');
+    if (!hit) throw 0;
+    editA.lat = +(+hit.lat).toFixed(6); editA.lon = +(+hit.lon).toFixed(6);
+    actGeoStatus();
+    $('#aFindStatus').insertAdjacentHTML('afterbegin', `<div>נמצא: ${esc(hit.display_name)}</div>`);
+  } catch { actGeoStatus('לא נמצא. נסו שם אחר או כתובת, או הדביקו קישור מגוגל מפות.', 'bad'); }
+}
+$('#aFind').onclick = findActPlace;
+$('#aPlace').addEventListener('paste', () => setTimeout(() => { if (parseMapsLink($('#aPlace').value)) findActPlace(); }));
+$('#aFindStatus').addEventListener('click', e => { if (e.target.id === 'aGeoClear') { editA.lat = editA.lon = null; actGeoStatus(); } });
 
 /* =====================================================================
    Destination dialog
@@ -1611,9 +1665,7 @@ document.addEventListener('click', e => {
   if (b.dataset.pick) { e.stopPropagation(); pickDest = b.dataset.pick; renderView(); return; }
   if (b.dataset.fly) {
     const d = destById(b.dataset.fly); if (!d) return;
-    if (!hasCoords(d)) { pickDest = d.id; renderView(); return; }
-    if (mapInst) { mapInst.flyTo([d.lat, d.lon], 12, {duration: .8}); mapInst.eachLayer(l => { if (l._dest === d.id) setTimeout(() => l.openPopup(), 850); }); }
-    else openDest(d.id);
+    focusDest(ui.dest === d.id ? null : d.id); // click again to go back to the whole trip
     return;
   }
   const act = b.dataset.act;

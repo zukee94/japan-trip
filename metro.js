@@ -49,10 +49,7 @@ function tripStations() {
     // How we got here: a transit activity on arrival day (here), or on the previous stop's last day.
     let hop = null;
     if (prev) {
-      const cand = all.filter(a => TRANSIT.has(a.type) && (
-        (a.destId === d.id && a.date === d.arrive) || (a.destId === prev.id && a.date === depart(prev))
-      )).sort(compareActs);
-      const a = cand[0];
+      const a = legTransit(prev, d); // routes.js: the same lookup the map uses
       hop = a ? {title: a.title, sub: a.mode === 'hour' ? durTxt(a.dur) : (a.place || ''), id: a.id} : {todo: true};
     }
     const mine = all.filter(a => a.destId === d.id && (a.mode !== 'none' || ui.showNA)).sort(compareActs);
