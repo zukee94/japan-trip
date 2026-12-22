@@ -171,7 +171,7 @@ function layoutMetro() {
   const st = metroStations;
   const SW = 186, GAP = 26, SIDE = 135;
   const W = box.clientWidth;
-  const cols = Math.max(1, Math.floor((W - 2 * SIDE + GAP) / (SW + GAP)));
+  const cols = Math.max(1, Math.min(3, Math.floor((W - 2 * SIDE + GAP) / (SW + GAP)))); // at most 3 stations, then a U-turn
   const vertical = cols === 1;
   box.classList.toggle('vertical', vertical);
   // Put stations into rows that snake: even rows start on the right, odd rows on the left.
