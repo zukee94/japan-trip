@@ -185,8 +185,8 @@ function drawRoutes0(map, ds) {
   }
   const spots = drawActivitySpots(map, d);
   const all2 = [...pts.map(x => [x.lat, x.lon]), ...spots];
-  if (spots.length) map.fitBounds(spots.length > 1 ? spots : [...spots, [d.lat, d.lon]].filter(p => p[0] != null), {padding: [60, 60], maxZoom: 15});
-  else if (all2.length > 1) map.fitBounds(all2, {padding: [70, 70]});
+  if (spots.length) map.fitBounds(spots.length > 1 ? spots : [...spots, [d.lat, d.lon]].filter(p => p[0] != null), {padding: [60, 60], maxZoom: 15, animate: false});
+  else if (all2.length > 1) map.fitBounds(all2, {padding: [70, 70], animate: false});
 }
 
 /* ---------- activities of the focused destination ---------- */

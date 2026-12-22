@@ -4,12 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>יפן · מתכנן טיולים</title>
-<link rel="stylesheet" href="versions.css?v=10">
-<script src="config.js?v=10"></script>
-<script src="versions.js?v=10"></script>
-<link rel="stylesheet" href="metro.css?v=10">
-<script src="metro.js?v=10"></script>
-<script src="routes.js?v=10"></script>
+<link rel="stylesheet" href="versions.css?v=11">
+<script src="config.js?v=11"></script>
+<script src="versions.js?v=11"></script>
+<link rel="stylesheet" href="metro.css?v=11">
+<script src="metro.js?v=11"></script>
+<script src="routes.js?v=11"></script>
 <style>
 :root{
   --bg:#f5f4f0; --panel:#fff; --ink:#1c1f23; --ink2:#454b54; --muted:#7a8089;
@@ -532,6 +532,7 @@ dialog.dlg form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px
       <div class="fld"><span>עיר / יעד</span>
         <div class="find-row"><input id="dName" placeholder="לדוגמה: רומא" autocomplete="off"><button type="button" class="btn" id="dFind">איתור במפה</button></div>
       </div>
+      <label class="fld"><span>קישור מגוגל מפות <em>(רשות)</em></span><input id="dLink" dir="ltr" placeholder="הדביקו כאן קישור למקום מגוגל מפות" autocomplete="off"></label>
       <div class="find-status" id="dFindStatus"></div>
       <div class="row2">
         <label class="fld"><span>קו רוחב</span><input id="dLat" inputmode="decimal" dir="ltr" placeholder="41.9028"></label>
@@ -1449,7 +1450,7 @@ function openDest(id) {
   $('#dHead').textContent = src ? 'עריכת יעד' : 'יעד חדש';
   $('#dName').value = editD.name; $('#dLat').value = editD.lat ?? ''; $('#dLon').value = editD.lon ?? '';
   $('#dArrive').value = editD.arrive; $('#dNights').value = editD.nights;
-  $('#dFindStatus').textContent = ''; $('#dFindStatus').className = 'find-status';
+  $('#dFindStatus').textContent = ''; $('#dFindStatus').className = 'find-status'; $('#dLink').value = '';
   $('#dDel').hidden = !src; $('#dErr').textContent = '';
   syncDestForm();
   closeDrawer();
@@ -1464,7 +1465,19 @@ $('#dWarn').addEventListener('click', e => {
   let a = $('#dArrive').value; while (a < todayISO()) a = addYear(a, 1);
   $('#dArrive').value = a; syncDestForm();
 });
+function destFromLink() {
+  const st = $('#dFindStatus'), link = parseMapsLink($('#dLink').value);
+  if (!$('#dLink').value.trim()) return;
+  if (!link) { st.textContent = 'זה לא נראה כמו קישור מגוגל מפות.'; st.className = 'find-status bad'; return; }
+  if (link.short) { st.textContent = 'קישור מקוצר (maps.app.goo.gl) לא מכיל מיקום. פתחו אותו בדפדפן והעתיקו את הכתובת המלאה משורת הכתובת.'; st.className = 'find-status bad'; return; }
+  $('#dLat').value = link.lat; $('#dLon').value = link.lon;
+  if (!$('#dName').value.trim() && link.name) $('#dName').value = link.name;
+  st.textContent = `המיקום נלקח מהקישור${link.name ? ': ' + link.name : ''} (${link.lat.toFixed(4)}, ${link.lon.toFixed(4)})`; st.className = 'find-status ok';
+}
+$('#dLink').addEventListener('paste', () => setTimeout(destFromLink));
+$('#dLink').addEventListener('change', destFromLink);
 $('#dFind').onclick = async () => {
+  if (parseMapsLink($('#dName').value)) { $('#dLink').value = $('#dName').value.trim(); $('#dName').value = ''; destFromLink(); return; }
   const q = $('#dName').value.trim(), st = $('#dFindStatus');
   if (!q) { st.textContent = 'הקלידו שם עיר'; st.className = 'find-status bad'; return; }
   const c = cityLookup(q);
@@ -1480,6 +1493,8 @@ $('#dFind').onclick = async () => {
 };
 $('#formDest').addEventListener('submit', e => {
   e.preventDefault();
+  if ($('#dLink').value.trim() && parseMapsLink($('#dLink').value)?.lat != null) destFromLink();
+  if (parseMapsLink($('#dName').value)) { $('#dErr').textContent = 'בשדה השם יש קישור. לחצו ״איתור במפה״ או הזינו שם.'; return; }
   const name = $('#dName').value.trim(), arrive = $('#dArrive').value, nights = Math.max(0, parseInt($('#dNights').value) || 0);
   if (!name) { $('#dErr').textContent = 'נא להזין שם יעד.'; return; }
   if (!arrive) { $('#dErr').textContent = 'נא לבחור תאריך הגעה.'; return; }
